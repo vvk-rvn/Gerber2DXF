@@ -1,1 +1,2 @@
 ezdxf>=1.0
+shapely>=2.0

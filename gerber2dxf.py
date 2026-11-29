@@ -36,7 +36,7 @@ try:
 except ImportError:  # pragma: no cover
     ezdxf = None
 
-VERSION = "1.3"
+VERSION = "1.4"
 APP = "Gerber2DXF"
 DEV_NAME = "VLR"
 PATREON_URL = "https://patreon.com/VLR888"
@@ -179,11 +179,14 @@ STR = {
     "mode_outer": ("outer contour only — one body", "лише зовнішній контур — одне тіло",
                    "только внешний контур — одно тело"),
     "set_note": ("The board shape is taken from the outline layer (Edge_Cuts / ko), holes — from the checked "
-                 "drill layers (PTH, NPTH, drl). Holes that cut the board edge or another hole are skipped.",
+                 "drill layers (PTH, NPTH, drl). Copper and silkscreen are added as coloured surfaces just above / "
+                 "below the board with the holes cut out; only checked layers are used.",
                  "Форма плати береться з шару контуру (Edge_Cuts / ko), отвори — з позначених шарів свердління "
-                 "(PTH, NPTH, drl). Отвори, що перетинають край плати чи інший отвір, пропускаються.",
+                 "(PTH, NPTH, drl). Мідь і шовкографія додаються кольоровими поверхнями над / під "
+                 "платою з вирізаними отворами; беруться лише позначені шари.",
                  "Форма платы берётся из слоя контура (Edge_Cuts / ko), отверстия — из отмеченных слоёв сверловки "
-                 "(PTH, NPTH, drl). Отверстия, пересекающие край платы или другое отверстие, пропускаются."),
+                 "(PTH, NPTH, drl). Медь и шелкография добавляются цветными поверхностями над / под "
+                 "платой с вырезанными отверстиями; берутся только отмеченные слои."),
     "set_bad_thickness": ("Thickness must be a number from 0.05 to 10 mm.", "Товщина — число від 0.05 до 10 мм.",
                           "Толщина — число от 0.05 до 10 мм."),
     "set_bad_min_hole": ("The minimum hole diameter must be a number ≥ 0.", "Мінімальний діаметр отвору — число ≥ 0.",
@@ -199,6 +202,24 @@ STR = {
     "cli_step": ("also write the board body as 3D STEP (board.step)", "також записати тіло плати у 3D STEP (board.step)",
                  "также записать тело платы в 3D STEP (board.step)"),
     "cli_thickness": ("PCB thickness for STEP, mm", "товщина плати для STEP, мм", "толщина платы для STEP, мм"),
+    "log_step_surface": ("  STEP: copper / silkscreen surfaces: layers {n}, outlines {f}",
+                         "  STEP: поверхні міді / шовкографії: шарів {n}, контурів {f}",
+                         "  STEP: поверхности меди / шелкографии: слоёв {n}, контуров {f}"),
+    "log_step_no_shapely": ("  STEP: copper / silkscreen skipped — the shapely library is not installed "
+                            "(python -m pip install shapely)",
+                            "  STEP: мідь / шовкографію пропущено — не встановлено бібліотеку shapely "
+                            "(python -m pip install shapely)",
+                            "  STEP: медь / шелкография пропущены — не установлена библиотека shapely "
+                            "(python -m pip install shapely)"),
+    "set_layers": ("Add to STEP:", "Додати до STEP:", "Добавить в STEP:"),
+    "set_copper": ("copper (tracks, pads, pours)", "мідь (доріжки, площадки, полігони)",
+                   "медь (дорожки, площадки, полигоны)"),
+    "set_silk": ("silkscreen (component outlines, text)", "шовкографію (контури компонентів, написи)",
+                 "шелкографию (контуры компонентов, надписи)"),
+    "set_silk_color": ("Silkscreen colour:", "Колір шовкографії:", "Цвет шелкографии:"),
+    "silk_white": ("White", "Білий", "Белый"),
+    "silk_black": ("Black", "Чорний", "Чёрный"),
+    "silk_yellow": ("Yellow", "Жовтий", "Жёлтый"),
     "kind_top_cu": ("Top copper", "Мідь, верхній шар", "Медь, верхний слой"),
     "kind_bot_cu": ("Bottom copper", "Мідь, нижній шар", "Медь, нижний слой"),
     "kind_inner_cu": ("Inner copper", "Мідь, внутрішній шар", "Медь, внутренний слой"),
@@ -238,7 +259,7 @@ It understands JLCPCB / JLC CAM archives (tl, bl, to, bo, ts, bs, drl, ko, vcut�
 6. «Refresh» re-reads the files after you regenerate the Gerbers.
 7. Tick «3D STEP (board shape)» to also get board.step — the board body with its holes for designing jigs and fixtures (pick & place, soldering, testing) in 3D CAD. PCB thickness, solder mask colour, the smallest hole to keep and how outline lines are treated are set in «Settings…».
 # 3D STEP
-The board shape comes from the outline layer (Edge_Cuts / ko), holes — from the checked drill layers (PTH, NPTH, drl); untick a drill layer to leave its holes out. A single board becomes one body. In a panel every closed area between outline lines (boards, rails, waste) is a separate body — delete the ones you do not need in CAD, or choose «outer contour only» in Settings to get one solid panel. Holes that cut the board edge or another hole are skipped and counted in the log.
+The board shape comes from the outline layer (Edge_Cuts / ko), holes — from the checked drill layers (PTH, NPTH, drl); untick a drill layer to leave its holes out. Checked copper (tracks, pads, pours) and silkscreen layers (component outlines, text) are added as coloured surfaces just above and below the board with the holes cut out — useful to place jig pins and pockets around components; turn them off in Settings. A single board becomes one body. In a panel every closed area between outline lines (boards, rails, waste) is a separate body — delete the ones you do not need in CAD, or choose «outer contour only» in Settings to get one solid panel. Holes that cut the board edge or another hole are skipped and counted in the log.
 # Output
 Each Gerber set gets its own subfolder: <layer>.dxf for every layer and ALL_LAYERS.dxf with all layers (DXF layer = layer name). Tracks are polylines along the centre line with width, pads and copper pours are closed outlines, holes are circles. Negative objects go to the <layer>_CLEAR layer.
 # Command line
@@ -255,7 +276,7 @@ Gerber2DXF перетворює виробничі файли друковани
 6. «Оновити» перечитує файли, якщо ви згенерували Gerber заново.
 7. Позначте «3D STEP (форма плати)», щоб отримати ще й board.step — тіло плати з отворами для проєктування кондукторів і оснащення (pick & place, пайка, тестування) у 3D CAD. Товщину текстоліту, колір маски, найменший отвір і обробку ліній контуру задають у «Налаштування…».
 # 3D STEP
-Форма плати береться з шару контуру (Edge_Cuts / ko), отвори — з позначених шарів свердління (PTH, NPTH, drl); зніміть позначку зі шару свердління, щоб не включати його отвори. Одна плата стає одним тілом. У панелі кожна замкнена область між лініями контуру (плати, технологічні поля, відходи) — окреме тіло: зайві видаліть у CAD або виберіть у налаштуваннях «лише зовнішній контур», щоб отримати суцільну панель. Отвори, що перетинають край плати чи інший отвір, пропускаються і рахуються в журналі.
+Форма плати береться з шару контуру (Edge_Cuts / ko), отвори — з позначених шарів свердління (PTH, NPTH, drl); зніміть позначку зі шару свердління, щоб не включати його отвори. Позначені шари міді (доріжки, площадки, полігони) і шовкографії (контури компонентів, написи) додаються кольоровими поверхнями над і під платою з вирізаними отворами — зручно розставляти штирі та кишені кондуктора навколо компонентів; вимикаються в налаштуваннях. Одна плата стає одним тілом. У панелі кожна замкнена область між лініями контуру (плати, технологічні поля, відходи) — окреме тіло: зайві видаліть у CAD або виберіть у налаштуваннях «лише зовнішній контур», щоб отримати суцільну панель. Отвори, що перетинають край плати чи інший отвір, пропускаються і рахуються в журналі.
 # Результат
 Для кожного набору Gerber — своя підпапка: <шар>.dxf для кожного шару та ALL_LAYERS.dxf з усіма шарами (шар DXF = назва шару). Доріжки — полілінії по осі з шириною, площадки й полігони — замкнені контури, отвори — кола. Негативні об'єкти — у шарі <шар>_CLEAR.
 # Командний рядок
@@ -272,7 +293,7 @@ Gerber2DXF превращает производственные файлы пе
 6. «Обновить» перечитывает файлы, если вы сгенерировали Gerber заново.
 7. Отметьте «3D STEP (форма платы)», чтобы получить ещё и board.step — тело платы с отверстиями для проектирования кондукторов и оснастки (pick & place, пайка, тестирование) в 3D CAD. Толщину текстолита, цвет маски, наименьшее отверстие и обработку линий контура задают в «Настройки…».
 # 3D STEP
-Форма платы берётся из слоя контура (Edge_Cuts / ko), отверстия — из отмеченных слоёв сверловки (PTH, NPTH, drl); снимите галочку со слоя сверловки, чтобы не включать его отверстия. Одна плата становится одним телом. В панели каждая замкнутая область между линиями контура (платы, технологические поля, отходы) — отдельное тело: лишние удалите в CAD или выберите в настройках «только внешний контур», чтобы получить сплошную панель. Отверстия, пересекающие край платы или другое отверстие, пропускаются и считаются в журнале.
+Форма платы берётся из слоя контура (Edge_Cuts / ko), отверстия — из отмеченных слоёв сверловки (PTH, NPTH, drl); снимите галочку со слоя сверловки, чтобы не включать его отверстия. Отмеченные слои меди (дорожки, площадки, полигоны) и шелкографии (контуры компонентов, надписи) добавляются цветными поверхностями над и под платой с вырезанными отверстиями — удобно расставлять штыри и карманы кондуктора вокруг компонентов; отключаются в настройках. Одна плата становится одним телом. В панели каждая замкнутая область между линиями контура (платы, технологические поля, отходы) — отдельное тело: лишние удалите в CAD или выберите в настройках «только внешний контур», чтобы получить сплошную панель. Отверстия, пересекающие край платы или другое отверстие, пропускаются и считаются в журнале.
 # Результат
 Для каждого набора Gerber — своя подпапка: <слой>.dxf для каждого слоя и ALL_LAYERS.dxf со всеми слоями (слой DXF = имя слоя). Дорожки — полилинии по оси с шириной, площадки и полигоны — замкнутые контуры, отверстия — окружности. Негативные объекты — в слое <слой>_CLEAR.
 # Командная строка
@@ -1031,8 +1052,6 @@ def convert(inputs, out_root, log=print, per_layer=True, combined=True, step=Fal
 
 def load(inputs, log=print):
     """Find and parse all Gerber/Excellon sets in the inputs. Returns [Group]."""
-    if ezdxf is None:
-        raise RuntimeError(T("no_ezdxf"))
     result = []
     for inp in inputs:
         inp = Path(inp)
@@ -1081,7 +1100,11 @@ def default_out(inp):
 # ----------------------------------------------------------------------------
 # Board outline -> 3D STEP (board body with holes, for jigs / fixtures)
 # ----------------------------------------------------------------------------
-BOARD_DEFAULTS = {"thickness": 1.6, "mask": "#1f6f3a", "min_hole": 0.0, "mode": "faces"}
+BOARD_DEFAULTS = {"thickness": 1.6, "mask": "#1f6f3a", "min_hole": 0.0, "mode": "faces",
+                  "copper": True, "silk": True, "silk_color": "#f2f2f2"}
+SILK_COLORS = (("silk_white", "#f2f2f2"), ("silk_black", "#1c1c1c"), ("silk_yellow", "#e8d44d"))
+COPPER_RGB = "#c8893a"
+COPPER_Z, SILK_Z = 0.035, 0.055  # mm above the top / below the bottom of the board for the layer surfaces
 MASK_COLORS = (("mask_green", "#1f6f3a"), ("mask_red", "#a82020"), ("mask_yellow", "#d8b520"),
                ("mask_blue", "#1f4fa8"), ("mask_white", "#eeeeee"), ("mask_black", "#1c1c1c"),
                ("mask_purple", "#5b2a86"))
@@ -1106,6 +1129,8 @@ def board_opts():
         o["min_hole"] = 0.0
     if o["mode"] not in ("faces", "outer"):
         o["mode"] = "faces"
+    o["copper"], o["silk"] = bool(o["copper"]), bool(o["silk"])
+    o["silk_color"] = parse_hex(o["silk_color"]) or BOARD_DEFAULTS["silk_color"]
     return o
 
 
@@ -1565,7 +1590,7 @@ class StepWriter:
     """Minimal AP214 writer for extruded B-rep solids (planes + cylinders)."""
 
     def __init__(self):
-        self.lines, self.cache = [], {}
+        self.lines, self.cache, self.vcache = [], {}, {}
 
     def add(self, text):
         self.lines.append(text)
@@ -1593,7 +1618,11 @@ class StepWriter:
         return self.add(f"AXIS2_PLACEMENT_3D('',#{self.point(*o)},#{self.direction(*z)},#{self.direction(*x)})")
 
     def vertex(self, x, y, z):
-        return self.cached(("V", round(x, 6), round(y, 6), round(z, 6)), f"VERTEX_POINT('',#{self.point(x, y, z)})")
+        """Vertices are shared only inside one solid (self.vcache is reset per solid)."""
+        key = (round(x, 6), round(y, 6), round(z, 6))
+        if key not in self.vcache:
+            self.vcache[key] = self.add(f"VERTEX_POINT('',#{self.point(x, y, z)})")
+        return self.vcache[key]
 
     def line_edge(self, p, q, v0, v1):
         d = (q[0] - p[0], q[1] - p[1], q[2] - p[2])
@@ -1621,40 +1650,58 @@ class StepWriter:
         return self.add("ADVANCED_FACE('',(" + ",".join(f"#{b}" for b in bounds) + f"),#{surf},"
                         f"{'.T.' if sense else '.F.'})")
 
-    def solid(self, outer, holes, t):
+    def solid(self, outer, holes, t, z0=0.0, name=""):
+        """Prism z0..z0+t over a region: outer Loop (CCW) with hole Loops (CW)."""
+        self.vcache = {}
+        z1 = z0 + t
         faces, top_loops, bot_loops = [], [], []
         for lp in [outer] + holes:
             segs = lp.segs
             n = len(segs)
-            vb = [self.vertex(s[1][0], s[1][1], 0.0) for s in segs]
-            vt = [self.vertex(s[1][0], s[1][1], t) for s in segs]
-            vert = [self.line_edge((s[1][0], s[1][1], 0.0), (s[1][0], s[1][1], t), vb[k], vt[k])
+            vb = [self.vertex(s[1][0], s[1][1], z0) for s in segs]
+            vt = [self.vertex(s[1][0], s[1][1], z1) for s in segs]
+            vert = [self.line_edge((s[1][0], s[1][1], z0), (s[1][0], s[1][1], z1), vb[k], vt[k])
                     for k, s in enumerate(segs)]
             eb, et = [], []
             for k, s in enumerate(segs):
                 k1 = (k + 1) % n
-                eb.append(self.seg_edge(s, 0.0, vb[k], vb[k1]))
-                et.append(self.seg_edge(s, t, vt[k], vt[k1]))
+                eb.append(self.seg_edge(s, z0, vb[k], vb[k1]))
+                et.append(self.seg_edge(s, z1, vt[k], vt[k1]))
                 side = [self.oe(eb[k], True), self.oe(vert[k1], True), self.oe(et[k], False), self.oe(vert[k], False)]
                 if s[0] == "L":
                     dx, dy = s[2][0] - s[1][0], s[2][1] - s[1][1]
                     ln = math.hypot(dx, dy)
-                    surf = self.add(f"PLANE('',#{self.axis((s[1][0], s[1][1], 0.0), (dy / ln, -dx / ln, 0), (dx / ln, dy / ln, 0))})")
+                    surf = self.add(f"PLANE('',#{self.axis((s[1][0], s[1][1], z0), (dy / ln, -dx / ln, 0), (dx / ln, dy / ln, 0))})")
                     faces.append(self.face([side], surf, True))
                 else:
                     c = s[3]
                     r = math.hypot(s[1][0] - c[0], s[1][1] - c[1])
-                    surf = self.add(f"CYLINDRICAL_SURFACE('',#{self.axis((c[0], c[1], 0.0))},{self.num(r)})")
+                    surf = self.add(f"CYLINDRICAL_SURFACE('',#{self.axis((c[0], c[1], z0))},{self.num(r)})")
                     faces.append(self.face([side], surf, s[4]))
             top_loops.append([self.oe(e, True) for e in et])
             bot_loops.append([self.oe(e, False) for e in reversed(eb)])
-        faces.append(self.face(top_loops, self.add(f"PLANE('',#{self.axis((0, 0, t))})")))
-        faces.append(self.face(bot_loops, self.add(f"PLANE('',#{self.axis((0, 0, 0), (0, 0, -1))})")))
+        faces.append(self.face(top_loops, self.add(f"PLANE('',#{self.axis((0, 0, z1))})")))
+        faces.append(self.face(bot_loops, self.add(f"PLANE('',#{self.axis((0, 0, z0), (0, 0, -1))})")))
         shell = self.add("CLOSED_SHELL('',(" + ",".join(f"#{f}" for f in faces) + "))")
-        return self.add(f"MANIFOLD_SOLID_BREP('',#{shell})")
+        return self.add(f"MANIFOLD_SOLID_BREP('{name}',#{shell})")
 
-    def document(self, solids_rgb, name):
-        """solids_rgb: [(solid id, (r, g, b) 0..1)] -> full STEP text."""
+    def sheet(self, polys, z, up, name):
+        """Flat surface model (one face per polygon, no side walls) at height z, facing up or down."""
+        plane = self.add(f"PLANE('',#{self.axis((0, 0, z), (0, 0, 1 if up else -1))})")
+        faces = []
+        for outer, inner in polys:
+            self.vcache = {}
+            loops = []
+            for lp in [outer] + inner:
+                vs = [self.vertex(sg[1][0], sg[1][1], z) for sg in lp.segs]
+                es = [self.seg_edge(sg, z, vs[k], vs[(k + 1) % len(vs)]) for k, sg in enumerate(lp.segs)]
+                loops.append([self.oe(e, True) for e in es] if up else [self.oe(e, False) for e in reversed(es)])
+            faces.append(self.face(loops, plane, True))
+        shell = self.add("OPEN_SHELL('',(" + ",".join(f"#{f}" for f in faces) + "))")
+        return self.add(f"SHELL_BASED_SURFACE_MODEL('{name}',(#{shell}))")
+
+    def document(self, solids_rgb, name, sheets_rgb=()):
+        """solids_rgb / sheets_rgb: [(item id, (r, g, b) 0..1)] -> full STEP text."""
         a = self.add
         apc = a("APPLICATION_CONTEXT('core data for automotive mechanical design processes')")
         a(f"APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{apc})")
@@ -1677,8 +1724,12 @@ class StepWriter:
         rep = a("ADVANCED_BREP_SHAPE_REPRESENTATION(''," + "(" + ",".join(
             [f"#{origin}"] + [f"#{s}" for s, _ in solids_rgb]) + f"),#{ctx})")
         a(f"SHAPE_DEFINITION_REPRESENTATION(#{pds},#{rep})")
+        if sheets_rgb:
+            msr = a("MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(" + ",".join(
+                [f"#{origin}"] + [f"#{s}" for s, _ in sheets_rgb]) + f"),#{ctx})")
+            a(f"SHAPE_REPRESENTATION_RELATIONSHIP('','',#{rep},#{msr})")
         styled = []
-        for s, rgb in solids_rgb:
+        for s, rgb in list(solids_rgb) + list(sheets_rgb):
             col = a(f"COLOUR_RGB('',{self.num(rgb[0])},{self.num(rgb[1])},{self.num(rgb[2])})")
             fasc = a(f"FILL_AREA_STYLE_COLOUR('',#{col})")
             fas = a(f"FILL_AREA_STYLE('',(#{fasc}))")
@@ -1721,14 +1772,170 @@ def write_step(group, path, log, only=None, opts=None):
     holes = drill_holes([s for s in layers if layer_kind(s.base) in ("drill", "npth")], opts["min_hole"])
     regions, used, skipped = place_holes(regions, holes)
     w = StepWriter()
-    m = opts["mask"]
-    rgb = (int(m[1:3], 16) / 255, int(m[3:5], 16) / 255, int(m[5:7], 16) / 255)
-    solids = [(w.solid(outer, inner, opts["thickness"]), rgb) for outer, inner in regions]
+    t = opts["thickness"]
+    solids = [(w.solid(outer, inner, t, 0.0, "Board"), hex_rgb(opts["mask"])) for outer, inner in regions]
+    nboard = len(solids)
+    surf = []  # (layer kind, z, facing up, colour)
+    if opts["copper"]:
+        surf += [("top_cu", t + COPPER_Z, True, COPPER_RGB), ("bot_cu", -COPPER_Z, False, COPPER_RGB)]
+    if opts["silk"]:
+        surf += [("top_silk", t + SILK_Z, True, opts["silk_color"]),
+                 ("bot_silk", -SILK_Z, False, opts["silk_color"])]
+    surf = [x for x in surf if any(layer_kind(s.base) == x[0] for s in layers)]
+    if surf:
+        try:
+            import shapely  # noqa: F401
+        except ImportError:
+            log(T("log_step_no_shapely"))
+            surf = []
+    sheets, nfaces = [], 0
+    if surf:
+        board = board_polygon(regions)
+        cut = holes_polygon(holes)
+        for kind, z, up, col in surf:
+            geom = None
+            for sh in (s for s in layers if layer_kind(s.base) == kind):
+                g = layer_polygon(sh)
+                geom = g if geom is None else geom.union(g)
+            if geom is None or geom.is_empty:
+                continue
+            geom = geom.intersection(board)
+            if cut is not None:
+                geom = geom.difference(cut)
+            polys = polygon_loops(geom)
+            if polys:
+                sheets.append((w.sheet(polys, z, up, KICAD_NAME.get(kind, kind)), hex_rgb(col)))
+                nfaces += len(polys)
     name = safe_layer(Path(path).stem).replace("'", "")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(w.document(solids, name), encoding="ascii", errors="replace")
-    log(T("log_step", path=path, n=len(solids), h=used, s=skipped, t=f"{opts['thickness']:g}"))
+    Path(path).write_text(w.document(solids, name, sheets), encoding="ascii", errors="replace")
+    log(T("log_step", path=path, n=nboard, h=used, s=skipped, t=f"{t:g}"))
+    if sheets:
+        log(T("log_step_surface", n=len(sheets), f=nfaces))
     return len(solids)
+
+
+def hex_rgb(h):
+    return (int(h[1:3], 16) / 255, int(h[3:5], 16) / 255, int(h[5:7], 16) / 255)
+
+
+# --- copper / silkscreen as polygons (needs shapely) ------------------------
+def item_polygon(it, quad=4):
+    """One Gerber primitive (track, pad, region) -> shapely geometry, or None."""
+    from shapely.geometry import LineString, Point, Polygon
+    if it[0] == "c":
+        return Point(it[2]).buffer(it[3], quad_segs=quad) if it[3] > 0 else None
+    _, _, pts, closed, width, bulge = it
+    flat = flatten(pts, closed) if bulge else [(p[0], p[1]) for p in pts]
+    if closed:
+        if len(flat) < 3:
+            return None
+        g = Polygon(flat)
+        return g if g.is_valid else g.buffer(0)
+    if width <= 0 or not flat:
+        return None
+    if len(set(flat)) == 1:
+        return Point(flat[0]).buffer(width / 2, quad_segs=quad)
+    return LineString(flat).buffer(width / 2, quad_segs=quad)
+
+
+def layer_polygon(shapes):
+    """Whole layer as one shapely geometry, honouring dark / clear polarity order.
+    Clear (negative) batches are subtracted only from the dark pieces they touch (spatial index)."""
+    from shapely import STRtree
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    parts, batch, batch_clear = [], [], False
+
+    def flush(clear):
+        if not batch:
+            return
+        u = unary_union(batch)
+        pieces = list(getattr(u, "geoms", [u]))
+        if not clear:
+            parts.extend(pieces)
+        elif parts:
+            hit = set(STRtree(parts).query(pieces, predicate="intersects")[1].tolist())
+            for i in hit:
+                parts[i] = parts[i].difference(u)
+    for it in shapes.items:
+        g = item_polygon(it)
+        if g is None or g.is_empty:
+            continue
+        if it[1] != batch_clear and batch:
+            flush(batch_clear)
+            batch = []
+        batch_clear = it[1]
+        batch.append(g)
+    flush(batch_clear)
+    return unary_union(parts) if parts else Polygon()
+
+
+def board_polygon(regions):
+    """Board material (outline minus cut-outs and placed holes) as shapely geometry."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    parts = []
+    for outer, inner in regions:
+        g = Polygon(outer.poly, [h.poly for h in inner])
+        parts.append(g if g.is_valid else g.buffer(0))
+    return unary_union(parts)
+
+
+def holes_polygon(holes):
+    """All drill holes (also the ones skipped in the board body) as one geometry."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    if not holes:
+        return None
+    return unary_union([Polygon(lp.poly).buffer(0) for lp, _c, _r in holes])
+
+
+def polygon_loops(geom, min_area=1e-4):
+    """shapely (Multi)Polygon -> [(outer Loop CCW, [hole Loops CW])] for StepWriter.solid()."""
+    from shapely.geometry.polygon import orient
+    out = []
+
+    def touching(pg):
+        """True if two rings (or one ring with itself) share a vertex."""
+        seen, n = set(), 0
+        for r in [pg.exterior] + list(pg.interiors):
+            c = list(r.coords)[:-1]
+            n += len(c)
+            seen.update((round(x, 6), round(y, 6)) for x, y in c)
+        return len(seen) < n
+
+    polys = []
+    for pg in getattr(geom, "geoms", [geom]):
+        if pg.geom_type != "Polygon" or pg.area < min_area:
+            continue
+        pg = pg.simplify(0.01, preserve_topology=True)
+        if pg.is_empty:
+            continue
+        if touching(pg):  # shrink by 0.5 um so that touching rings separate (valid B-rep)
+            pg = pg.buffer(-0.0005, quad_segs=2)
+        polys += [q for q in getattr(pg, "geoms", [pg]) if q.geom_type == "Polygon"]
+
+    def ring(coords):
+        pts = []
+        for x, y in list(coords)[:-1]:
+            if not pts or math.hypot(x - pts[-1][0], y - pts[-1][1]) > 1e-4:
+                pts.append((x, y))
+        while len(pts) > 1 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) <= 1e-4:
+            pts.pop()
+        if len(pts) < 3:
+            return None
+        return Loop([("L", pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))])
+    for pg in polys:
+        if pg.geom_type != "Polygon" or pg.is_empty or pg.area < min_area:
+            continue
+        pg = orient(pg, 1.0)
+        outer = ring(pg.exterior.coords)
+        if outer is None or outer.area <= 0:
+            continue
+        inner = [r for r in (ring(i.coords) for i in pg.interiors) if r is not None and r.area < 0]
+        out.append((outer, inner))
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -1985,40 +2192,43 @@ def settings_dialog(parent):
     th.set(f"{o['thickness']:g}")
     th.grid(row=0, column=1, sticky="w", padx=8)
 
-    ttk.Label(box, text=T("set_mask")).grid(row=1, column=0, sticky="w", pady=4)
-    mrow = ttk.Frame(box)
-    mrow.grid(row=1, column=1, sticky="w", padx=8)
-    mask = {"v": o["mask"]}
-    names = [T(k) for k, _ in MASK_COLORS] + [T("mask_custom")]
-    mc = ttk.Combobox(mrow, state="readonly", values=names, width=14)
-    mc.pack(side="left")
-    sw = tk.Label(mrow, bg=mask["v"], width=4, relief="solid", bd=1, cursor="hand2")
-    sw.pack(side="left", padx=(8, 0), fill="y")
-    code = ttk.Label(mrow, text=mask["v"].upper(), font=("Consolas", 10))
-    code.pack(side="left", padx=6)
+    def color_row(row, label, presets, value, default):
+        """Label + preset combobox + swatch (click = custom colour). Returns {'v': '#rrggbb'}."""
+        ttk.Label(box, text=T(label)).grid(row=row, column=0, sticky="w", pady=4)
+        fr = ttk.Frame(box)
+        fr.grid(row=row, column=1, sticky="w", padx=8)
+        cur = {"v": value}
+        mc = ttk.Combobox(fr, state="readonly", values=[T(k) for k, _ in presets] + [T("mask_custom")], width=14)
+        mc.pack(side="left")
+        sw = tk.Label(fr, bg=value, width=4, relief="solid", bd=1, cursor="hand2")
+        sw.pack(side="left", padx=(8, 0), fill="y")
+        code = ttk.Label(fr, text=value.upper(), font=("Consolas", 10))
+        code.pack(side="left", padx=6)
 
-    def show_mask():
-        idx = next((i for i, (_, c) in enumerate(MASK_COLORS) if c == mask["v"]), len(MASK_COLORS))
-        mc.current(idx)
-        sw.configure(bg=mask["v"])
-        code.configure(text=mask["v"].upper())
+        def show():
+            mc.current(next((i for i, (_, c) in enumerate(presets) if c == cur["v"]), len(presets)))
+            sw.configure(bg=cur["v"])
+            code.configure(text=cur["v"].upper())
 
-    def custom(_e=None):
-        c = color_dialog(d, T("set_mask").rstrip(":"), mask["v"], BOARD_DEFAULTS["mask"])
-        if c:
-            mask["v"] = c
-        show_mask()
+        def custom(_e=None):
+            c = color_dialog(d, T(label).rstrip(":"), cur["v"], default)
+            if c:
+                cur["v"] = c
+            show()
 
-    def pick(_e=None):
-        i = mc.current()
-        if i < len(MASK_COLORS):
-            mask["v"] = MASK_COLORS[i][1]
-            show_mask()
-        else:
-            custom()
-    mc.bind("<<ComboboxSelected>>", pick)
-    sw.bind("<Button-1>", custom)
-    show_mask()
+        def pick(_e=None):
+            i = mc.current()
+            if i < len(presets):
+                cur["v"] = presets[i][1]
+                show()
+            else:
+                custom()
+        mc.bind("<<ComboboxSelected>>", pick)
+        sw.bind("<Button-1>", custom)
+        show()
+        return cur
+
+    mask = color_row(1, "set_mask", MASK_COLORS, o["mask"], BOARD_DEFAULTS["mask"])
 
     ttk.Label(box, text=T("set_min_hole")).grid(row=2, column=0, sticky="w", pady=4)
     mh = ttk.Entry(box, width=8)
@@ -2031,8 +2241,15 @@ def settings_dialog(parent):
     mf.grid(row=3, column=1, sticky="w", padx=8, pady=4)
     ttk.Radiobutton(mf, text=T("mode_faces"), value="faces", variable=mode).pack(anchor="w")
     ttk.Radiobutton(mf, text=T("mode_outer"), value="outer", variable=mode).pack(anchor="w")
+    ttk.Label(box, text=T("set_layers")).grid(row=4, column=0, sticky="nw", pady=4)
+    lf = ttk.Frame(box)
+    lf.grid(row=4, column=1, sticky="w", padx=8, pady=4)
+    cu_var, silk_var = tk.BooleanVar(value=o["copper"]), tk.BooleanVar(value=o["silk"])
+    ttk.Checkbutton(lf, text=T("set_copper"), variable=cu_var).pack(anchor="w")
+    ttk.Checkbutton(lf, text=T("set_silk"), variable=silk_var).pack(anchor="w")
+    silk = color_row(5, "set_silk_color", SILK_COLORS, o["silk_color"], BOARD_DEFAULTS["silk_color"])
     ttk.Label(box, text=T("set_note"), foreground="#666", wraplength=int(520 * ui_scale(d)),
-              justify="left").grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+              justify="left").grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
     def ok(_e=None):
         try:
@@ -2047,7 +2264,8 @@ def settings_dialog(parent):
         except (ValueError, AssertionError):
             messagebox.showwarning("Gerber → DXF", T("set_bad_min_hole"), parent=d)
             return
-        SETTINGS["board"] = {"thickness": t, "mask": mask["v"], "min_hole": m, "mode": mode.get()}
+        SETTINGS["board"] = {"thickness": t, "mask": mask["v"], "min_hole": m, "mode": mode.get(),
+                             "copper": cu_var.get(), "silk": silk_var.get(), "silk_color": silk["v"]}
         save_settings()
         d.destroy()
 
